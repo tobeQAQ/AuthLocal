@@ -13,7 +13,7 @@ internal static partial class Program
         {
             var inputs = dialog.Controls.OfType<TextBox>().ToArray();
             var field = inputs.Single(t => t.Multiline);
-            inputs.Single(t => !t.Multiline).Text = "Long text fixture";
+            inputs.Single(t => !t.Multiline && t.PlaceholderText.Length == 0).Text = "Long text fixture";
             field.Text = body;
             var before = field.Size;
             dialog.ClientSize += new Size(110, 85);
@@ -38,6 +38,37 @@ internal static partial class Program
         form.Show();
         Check(CardAccount(Cards(form).Single()).Secret == body, "long saved text survives restart");
 
+        const string clipboardMarker = "preexisting clipboard value";
+        Clipboard.SetDataObject(clipboardMarker, true);
+        card = Cards(form).Single();
+        var openBounds = Property<Rectangle>(card, "OpenTextBounds");
+        var openClick = new MouseEventArgs(MouseButtons.Left, 1, openBounds.Left + 2, openBounds.Top + 2, 0);
+        var opened = false;
+        using (var read = WhenDialog("TextEntryDialog", dialog =>
+        {
+            opened = true;
+            var field = Get<TextBox>(dialog, "_body");
+            var find = Get<TextBox>(dialog, "_find");
+            var msg = Message.Create(dialog.Handle, 0x0100, IntPtr.Zero, IntPtr.Zero);
+            Check(field.Text == body && field.SelectionStart == 0 && field.SelectionLength == 0, "opening a long note shows the beginning with no accidental selection");
+            Call(dialog, "ProcessCmdKey", msg, Keys.Control | Keys.F);
+            Check(find.Focused, "Ctrl+F focuses the note search field");
+            find.Text = "indented line";
+            Call(dialog, "ProcessDialogKey", Keys.Enter);
+            var firstMatch = field.SelectionStart;
+            Check(field.SelectedText == "Indented line" && firstMatch == body.IndexOf("Indented line", StringComparison.Ordinal), "Enter finds the first case-insensitive match in the note");
+            Call(dialog, "ProcessCmdKey", msg, Keys.F3);
+            Check(field.SelectedText == "Indented line" && field.SelectionStart > firstMatch, "F3 selects the next occurrence");
+            field.Select(body.Length, 0);
+            Call(dialog, "ProcessCmdKey", msg, Keys.F3);
+            Check(field.SelectionStart == firstMatch, "find wraps from the end back to the first match");
+            find.Text = "absent test phrase";
+            Call(dialog, "ProcessCmdKey", msg, Keys.F3);
+            Check(Get<Label>(dialog, "_findStatus").Text.Length > 0 && field.Text == body, "an unsuccessful search shows feedback and preserves the text");
+            dialog.CancelButton!.PerformClick();
+        })) Call(card, "OnMouseClick", openClick);
+        Check(opened && ReadClipboard() == clipboardMarker, "the card's Open action edits without replacing the clipboard");
+
         var updated = body + "\r\n\tEdited  ";
         using (var edit = WhenDialog("TextEntryDialog", dialog =>
         {
@@ -59,9 +90,30 @@ internal static partial class Program
         Check(!Cards(form).Any(), "code filter excludes plain text");
         filter.Items[3].PerformClick();
         Check(Cards(form).Count() == 1 && Locked(Cards(form).Single()), "text filter includes locked text entries");
+        var prompted = false;
+        var exposed = false;
+        using (var cancel = CancelPasswordDialog("PasswordDialog", () => prompted = true))
+        using (var guard = CancelPasswordDialog("TextEntryDialog", () => exposed = true))
+            Call(Cards(form).Single(), "OnKeyDown", new KeyEventArgs(Keys.F2));
+        Check(prompted && !exposed && ReadClipboard() == clipboardMarker && Locked(Cards(form).Single()),
+            "F2 on a private note prompts for unlock and cancel leaves it locked");
+        var unlockedEditor = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using (var fill = FillPasswordDialog("13579"))
+        using (var read = WhenDialog("TextEntryDialog", dialog =>
+        {
+            var text = Get<TextBox>(dialog, "_body").Text;
+            dialog.CancelButton!.PerformClick();
+            unlockedEditor.SetResult(text);
+        }))
+        {
+            Call(Cards(form).Single(), "OnKeyDown", new KeyEventArgs(Keys.F2));
+            Check(await unlockedEditor.Task.WaitAsync(TimeSpan.FromSeconds(10)) == updated && ReadClipboard() == clipboardMarker,
+                "F2 opens the saved private note only after authentication without copying it");
+        }
+        Call(form, "LockVault", "test");
         using (var cancel = CancelPasswordDialog())
             await (Task)Call(form, "CopyFromCardAsync", CardAccount(Cards(form).Single()))!;
-        Check(ReadClipboard() == body, "cancelling private text unlock keeps the clipboard intact");
+        Check(ReadClipboard() == clipboardMarker, "cancelling private text unlock keeps the clipboard intact");
         using (var fill = FillPasswordDialog("13579"))
             await (Task)Call(form, "CopyFromCardAsync", CardAccount(Cards(form).Single()))!;
         Check(ReadClipboard() == updated, "unlocking a private note copies its edited contents in full");

@@ -512,7 +512,7 @@ internal sealed partial class MainForm : Form
             var title = filtered ? "没有找到匹配条目" : NeedsPrivateIndex ? "私密名称待同步" : _favoritesOnly ? "还没有收藏条目" : "还没有条目";
             var help = filtered ? "试试其他关键词或切换条目类型。" : NeedsPrivateIndex
                 ? "点击右上角「解锁并同步」即可加载，普通条目无需解锁。" : _privateView
-                ? "添加条目时勾选「设为私密」，或从条目菜单移入。" : "点击右上角添加验证码或密码，单击卡片即可复制。";
+                ? "添加条目时勾选「设为私密」，或从条目菜单移入。" : "点击右上角添加条目，单击卡片即可复制。";
             empty.Controls.Add(Scaled(Theme.Label(title, 4, 18, 600, 32, 15, style: FontStyle.Bold)));
             empty.Controls.Add(Scaled(Theme.Label(help, 4, 60, 600, 44, 9.5f, Theme.Muted)));
             _cards.Controls.Add(empty);
@@ -536,10 +536,18 @@ internal sealed partial class MainForm : Form
                 var card = new CodeCard(entry.Account, entry.Private, entry.Locked) { Height = S(132), Margin = new Padding(0, 0, S(12), S(12)) };
                 card.SetAppearance(_layout.For(entry.Account.Id));
                 card.CopyRequested += async a => await CopyFromCardAsync(a);
+                if (entry.Account.IsText) card.OpenTextRequested += async a =>
+                {
+                    if (_busy || _closing) return;
+                    var available = await ResolveCardAsync(a);
+                    if (available is not null) await EditAccountAsync(available);
+                };
                 card.FavoriteRequested += async a => { var available = await ResolveCardAsync(a); if (available is not null) ToggleFavorite(available); };
                 card.MenuRequested += ShowAccountMenu;
                 WireReordering(card);
-                _tooltips.SetToolTip(card, UiText.T("拖动卡片上的六点把手可排序"));
+                var tooltip = UiText.T("拖动卡片上的六点把手可排序");
+                if (entry.Account.IsText) tooltip += "\n" + UiText.T("F2 打开文本");
+                _tooltips.SetToolTip(card, tooltip);
                 _cards.Controls.Add(card);
                 last = card;
             }
@@ -681,7 +689,7 @@ internal sealed partial class MainForm : Form
 
     private async Task EditAccountAsync(Account? account = null, string kind = "TOTP")
     {
-        if (_busy) return;
+        if (_busy || _closing) return;
         if (account is not null)
         {
             account = FindAvailable(account.Id);

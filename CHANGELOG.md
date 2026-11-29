@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.9.1
+
+- TXT 卡片新增「打开」入口，选中卡片也可按 F2 打开。单击卡片可一键复制全文。
+- 长文本编辑器支持 Ctrl+F 查找正文，Enter 或 F3 跳到下一处匹配。
+
+Open TXT entries directly from their cards or with F2. Press Ctrl+F to search
+inside a note and Enter or F3 to find the next match.
+
 ## 1.9.0
 
 - 「添加条目」新增纯文本 TXT。编辑窗口可拉大或最大化，支持多行、缩进和 Ctrl+S 保存。

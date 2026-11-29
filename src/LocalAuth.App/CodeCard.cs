@@ -13,6 +13,7 @@ internal sealed class CodeCard : Control
     private bool _dragged;
     private bool? _dropAfter;
     internal event Action<Account>? CopyRequested;
+    internal event Action<Account>? OpenTextRequested;
     internal event Action<Account>? FavoriteRequested;
     internal event Action<Account, Point>? MenuRequested;
     internal event Action<CodeCard>? ReorderRequested;
@@ -34,6 +35,7 @@ internal sealed class CodeCard : Control
         TabStop = true;
         AccessibleRole = AccessibleRole.PushButton;
         AccessibleName = UiText.F("{0} {1}，{2}", account.Issuer, account.Name, UiText.T(isLocked ? "已锁定，点击解锁并复制" : "点击复制内容"));
+        if (account.IsText) AccessibleDescription = UiText.T("F2 打开文本");
         Tick(DateTimeOffset.UtcNow);
     }
 
@@ -69,6 +71,7 @@ internal sealed class CodeCard : Control
     }
 
     private Rectangle DragHandle => new(Width - ScalePixel(115), ScalePixel(8), ScalePixel(28), ScalePixel(36));
+    private Rectangle OpenTextBounds => new(Width - ScalePixel(100), ScalePixel(96), ScalePixel(80), ScalePixel(28));
     private int ScalePixel(int value) => (int)(value * DeviceDpi / 96f);
 
     protected override void OnMouseDown(MouseEventArgs e)
@@ -144,8 +147,16 @@ internal sealed class CodeCard : Control
         TextRenderer.DrawText(g, UiText.T(_showCopied ? "已复制" : IsLocked ? "解锁复制" : "点击复制"), detailFont,
             new Rectangle(Width - S(100), S(68), S(80), S(27)), Theme.Accent,
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
-        TextRenderer.DrawText(g, IsLocked ? UiText.T("已锁定") : Account.IsText ? UiText.T("纯文本") : Account.IsPassword ? UiText.T(_isPrivate ? "私密密码" : "密码") : UiText.F("{0} 秒", _remaining), detailFont,
-            new Rectangle(Width - S(170), S(98), S(147), S(19)), Theme.Muted, TextFormatFlags.Right | TextFormatFlags.VerticalCenter);
+        if (Account.IsText)
+        {
+            TextRenderer.DrawText(g, UiText.T("打开"), detailFont, OpenTextBounds, Theme.Accent,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+        }
+        else
+        {
+            TextRenderer.DrawText(g, IsLocked ? UiText.T("已锁定") : Account.IsPassword ? UiText.T(_isPrivate ? "私密密码" : "密码") : UiText.F("{0} 秒", _remaining), detailFont,
+                new Rectangle(Width - S(170), S(98), S(147), S(19)), Theme.Muted, TextFormatFlags.Right | TextFormatFlags.VerticalCenter);
+        }
         if (IsLocked || !Account.IsTotp) return;
         using var track = new Pen(Theme.AccentLight, S(3)) { StartCap = LineCap.Round, EndCap = LineCap.Round };
         using var progress = new Pen(Account.IsTotp && _remaining <= 5 ? Color.FromArgb(207, 159, 82) : Color.FromArgb(89, 161, 136), S(3)) { StartCap = LineCap.Round, EndCap = LineCap.Round };
@@ -168,11 +179,13 @@ internal sealed class CodeCard : Control
             MenuRequested?.Invoke(Account, PointToScreen(e.Location));
         else if (DragHandle.Contains(e.Location)) return;
         else if (e.X >= Width - 80 * scale && e.Y < 58 * scale) FavoriteRequested?.Invoke(Account);
+        else if (e.Button == MouseButtons.Left && Account.IsText && OpenTextBounds.Contains(e.Location)) OpenTextRequested?.Invoke(Account);
         else if (e.Button == MouseButtons.Left) CopyRequested?.Invoke(Account);
     }
     protected override void OnKeyDown(KeyEventArgs e)
     {
         if (e.KeyCode is Keys.Enter or Keys.Space) { CopyRequested?.Invoke(Account); e.Handled = true; e.SuppressKeyPress = true; }
+        else if (e.KeyData == Keys.F2 && Account.IsText) { e.SuppressKeyPress = true; OpenTextRequested?.Invoke(Account); }
         base.OnKeyDown(e);
     }
 }
