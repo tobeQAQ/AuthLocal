@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.9.2
+
+- 首页自定义分组标题显示条目数量，点击可折叠或展开，重启后恢复状态。
+- 搜索支持服务、账号及分组名称的组合关键词；搜索、类型筛选和收藏/私密视图会显示匹配的折叠分组成员。
+- 从托盘或再次启动程序唤回首页时，自动聚焦搜索框。
+
+Collapse or expand named groups from their headings, with counts and locally
+saved state. Search by group, service or account keywords; filtered views show
+matching cards. Restoring the existing window focuses its search box.
+
 ## 1.9.1
 
 - TXT 卡片新增「打开」入口，选中卡片也可按 F2 打开。单击卡片可一键复制全文。

@@ -103,6 +103,7 @@ internal static partial class Program
                 "cross-process activation restores the existing hidden window");
         }
         Check(refresh.Enabled && Get<OpenVault?>(source, "_vault") is null, "activation restarts display updates without unlocking private content");
+        Check(Get<TextBox>(source, "_search").Focused, "restoring the app focuses its search field for immediate typing");
         Set(source, "_privateView", true); Call(source, "RenderCards");
         using (var modal = new Form { Text = "Unsaved editor sample", Width = 320, Height = 180 })
         {

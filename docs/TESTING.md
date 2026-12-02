@@ -61,6 +61,11 @@ Version 1.9.0 tests long multiline text in the resizable editor, exact clipboard
 copy and paste, reopening, editing, private unlocking and size limits. A failed
 oversized save must preserve the previous encrypted file.
 
+Version 1.9.2 checks pre-existing layout files, persisted group collapse,
+group-name searches, filtered views, keyboard expansion and search focus when
+restoring the window. Fold and search operations preserve the credential files
+and clipboard.
+
 The [Windows workflow](https://github.com/tobeQAQ/AuthLocal/actions/workflows/windows.yml)
 runs the core and desktop suites, validates translations, builds both packages,
 and tests the installer on an actual GitHub-hosted Windows runner. Consult the

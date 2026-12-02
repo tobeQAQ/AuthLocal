@@ -22,21 +22,31 @@ internal sealed record EntryAppearance(string Group = "", int ColorIndex = 0)
     internal bool IsValid => Group is { Length: <= 48 } && !Group.Any(char.IsControl) && ColorIndex >= 0 && ColorIndex < Palette.Length;
 }
 
-// Only IDs, group labels, colors and display order belong in this file.
+// Only IDs, group labels, colors, collapse state and display order belong in this file.
 internal sealed record EntryLayout
 {
     private static readonly byte[] Entropy = Encoding.UTF8.GetBytes("LocalAuth|entry-layout|v1");
     public List<Guid> Order { get; init; } = [];
     public Dictionary<Guid, EntryAppearance> Appearance { get; init; } = [];
+    public List<string> CollapsedGroups { get; init; } = [];
 
     internal EntryAppearance For(Guid id) => Appearance.GetValueOrDefault(id) ?? new();
+
+    internal EntryLayout ToggleGroup(string group)
+    {
+        var collapsed = new List<string>(CollapsedGroups);
+        if (collapsed.RemoveAll(g => StringComparer.OrdinalIgnoreCase.Equals(g, group)) == 0)
+            collapsed.Add(group);
+        return this with { CollapsedGroups = collapsed };
+    }
 
     internal EntryLayout WithAppearance(Guid id, EntryAppearance appearance)
     {
         var next = new Dictionary<Guid, EntryAppearance>(Appearance);
         if (appearance == new EntryAppearance()) next.Remove(id);
         else next[id] = appearance;
-        return this with { Appearance = next };
+        var groups = next.Values.Select(a => a.Group).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return this with { Appearance = next, CollapsedGroups = CollapsedGroups.Where(groups.Contains).ToList() };
     }
 
     internal EntryLayout Move(IEnumerable<Guid> displayOrder, Guid source, Guid target, bool after)
@@ -62,7 +72,11 @@ internal sealed record EntryLayout
             var layout = JsonSerializer.Deserialize<EntryLayout>(plaintext);
             if (layout is not null && layout.Order is not null && layout.Appearance is not null &&
                 layout.Order.Distinct().Count() == layout.Order.Count && layout.Appearance.Values.All(a => a?.IsValid == true))
-                return layout;
+            {
+                var collapsed = (layout.CollapsedGroups ?? []).Where(g => g is { Length: > 0 and <= 48 } && !g.Any(char.IsControl))
+                    .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                return layout with { CollapsedGroups = collapsed };
+            }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or CryptographicException or JsonException or FormatException) { }
         finally { if (plaintext is not null) CryptographicOperations.ZeroMemory(plaintext); }

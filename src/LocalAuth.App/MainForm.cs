@@ -119,6 +119,7 @@ internal sealed partial class MainForm : Form
         Show();
         WindowState = FormWindowState.Normal;
         Activate();
+        _search?.Focus();
     }
 
     private void ResetHome()
@@ -136,6 +137,10 @@ internal sealed partial class MainForm : Form
             _search is not { IsComposing: false } search || _cards is not { } list || (!search.Focused && !list.ContainsFocus))
             return base.ProcessCmdKey(ref message, keyData);
 
+        var cards = list.Controls.OfType<CodeCard>().ToArray();
+        var focusedIndex = Array.FindIndex(cards, card => card.Focused);
+        if (!search.Focused && focusedIndex < 0) return base.ProcessCmdKey(ref message, keyData);
+
         if (keyData == Keys.Escape)
         {
             search.Focus();
@@ -143,8 +148,6 @@ internal sealed partial class MainForm : Form
             return true;
         }
 
-        var cards = list.Controls.OfType<CodeCard>().ToArray();
-        var focusedIndex = Array.FindIndex(cards, card => card.Focused);
         if (keyData == Keys.Enter)
         {
             // Holding Enter is one copy action, even if an unlock dialog is needed.
@@ -337,7 +340,7 @@ internal sealed partial class MainForm : Form
         _search = Scaled(new SearchBox
         {
             Location = new Point(0, 68), Width = 500, Text = query,
-            PlaceholderText = "搜索服务或账号…   Ctrl+F", AccessibleName = "搜索账户",
+            PlaceholderText = "搜索服务、账号或分组…   Ctrl+F", AccessibleName = "搜索服务、账号或分组",
             AccessibleDescription = UiText.T("↑↓ 选择 · Enter 复制 · Esc 清空")
         });
         var searchHint = Scaled(Theme.Label("↑↓ 选择 · Enter 复制 · Esc 清空", 0, 96, 480, 18, 8, Theme.Muted));
@@ -479,9 +482,10 @@ internal sealed partial class MainForm : Form
         if (_cards is null) return;
         var terms = (_search?.Text ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
         var focusedId = _cards.Controls.OfType<CodeCard>().FirstOrDefault(card => card.Focused)?.Account.Id;
+        var focusedGroup = _cards.Controls.OfType<Button>().FirstOrDefault(button => button.Focused)?.Name;
         var visible = OrderedEntries().Where(e => (!_privateView || e.Private) && (!_favoritesOnly || e.Account.Favorite) &&
                 MatchesEntryType(e.Account) &&
-                MatchesSearch(e.Account, terms)).ToList();
+                MatchesSearch(e.Account, _layout.For(e.Account.Id).Group, terms)).ToList();
         _subtitle!.Text = UiText.F("{0} · {1} 项", UiText.T(_privateView ? "私密" : _favoritesOnly ? "收藏" : "全部"), visible.Count);
         if (_typeButton is not null) _typeButton.Text = TypeName(_entryType) + " ▼";
         if (_privateAction is not null)
@@ -520,16 +524,15 @@ internal sealed partial class MainForm : Form
         var groups = visible.GroupBy(e => _layout.For(e.Account.Id).Group, StringComparer.OrdinalIgnoreCase)
             .OrderBy(g => g.Key.Length == 0).ThenBy(g => g.Key, StringComparer.CurrentCultureIgnoreCase).ToList();
         var showHeadings = groups.Any(g => g.Key.Length > 0);
+        var canCollapse = terms.Length == 0 && _entryType == EntryType.All && !_privateView && !_favoritesOnly;
+        var collapsedGroups = _layout.CollapsedGroups.ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var group in groups)
         {
+            var interactive = canCollapse && group.Key.Length > 0;
+            var collapsed = interactive && collapsedGroups.Contains(group.Key);
             if (showHeadings)
-            {
-                var title = Scaled(Theme.Label("", 0, 0, 300, 30, 10, style: FontStyle.Bold));
-                title.Text = group.Key.Length == 0 ? UiText.T("未分组") : group.Key;
-                title.Tag = "UserContent";
-                _cards.Controls.Add(title);
-                _cards.SetFlowBreak(title, true);
-            }
+                AddGroupHeading(group.Key, group.Count(), interactive, collapsed);
+            if (collapsed) continue;
             CodeCard? last = null;
             foreach (var entry in group)
             {
@@ -560,6 +563,11 @@ internal sealed partial class MainForm : Form
             var card = _cards.Controls.OfType<CodeCard>().FirstOrDefault(c => c.Account.Id == focusedId);
             if (card?.Focus() != true) _search?.Focus();
         }
+        else if (focusedGroup is not null && Visible && WindowState != FormWindowState.Minimized)
+        {
+            var heading = _cards.Controls.OfType<Button>().FirstOrDefault(b => StringComparer.OrdinalIgnoreCase.Equals(b.Name, focusedGroup));
+            if (heading?.Focus() != true) _search?.Focus();
+        }
     }
 
     private bool MatchesEntryType(Account account) => _entryType switch
@@ -578,12 +586,12 @@ internal sealed partial class MainForm : Form
         _ => "全部类型"
     });
 
-    private static bool MatchesSearch(Account account, string[] terms)
+    private static bool MatchesSearch(Account account, string group, string[] terms)
     {
         const CompareOptions options = CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace | CompareOptions.IgnoreWidth;
         var comparer = CultureInfo.InvariantCulture.CompareInfo;
         foreach (var term in terms)
-            if (comparer.IndexOf(account.Issuer, term, options) < 0 && comparer.IndexOf(account.Name, term, options) < 0)
+            if (comparer.IndexOf(account.Issuer, term, options) < 0 && comparer.IndexOf(account.Name, term, options) < 0 && comparer.IndexOf(group, term, options) < 0)
                 return false;
         return true;
     }
@@ -609,7 +617,7 @@ internal sealed partial class MainForm : Form
         var columns = Math.Max(1, (available + S(12)) / S(332));
         var width = Math.Max(S(300), available / columns - S(12));
         foreach (var card in _cards.Controls.OfType<CodeCard>()) if (card.Width != width) card.Width = width;
-        foreach (var heading in _cards.Controls.OfType<Label>()) heading.Width = Math.Max(S(300), available - S(12));
+        foreach (var heading in _cards.Controls.Cast<Control>().Where(c => c is Label or Button)) heading.Width = Math.Max(S(300), available - S(12));
     }
 
     private bool CopyCode(Account account)

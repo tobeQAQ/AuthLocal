@@ -1,6 +1,6 @@
 ; Stable per-user identity. Never change AppId when releasing an upgrade.
 #ifndef AppVersion
-  #define AppVersion "1.9.1"
+  #define AppVersion "1.9.2"
 #endif
 #ifndef PublishDir
   #define PublishDir "..\artifacts\publish\windows-x64"

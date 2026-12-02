@@ -38,6 +38,38 @@ internal sealed partial class MainForm
         return true;
     }
 
+    private void AddGroupHeading(string group, int count, bool interactive, bool collapsed)
+    {
+        if (_cards is null) return;
+        var title = UiText.F("{0} · {1} 项", group.Length == 0 ? UiText.T("未分组") : group, count);
+        Control heading;
+        if (interactive)
+        {
+            var description = UiText.T(collapsed ? "展开分组" : "折叠分组");
+            var button = Scaled(new Button
+            {
+                Name = group, Text = (collapsed ? "+  " : "-  ") + title,
+                Size = new Size(300, 30), Font = Theme.Font(10, FontStyle.Bold),
+                ForeColor = Theme.Ink, BackColor = Theme.Background, FlatStyle = FlatStyle.Flat,
+                TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true, UseMnemonic = false,
+                Cursor = Cursors.Hand, AccessibleName = title, AccessibleDescription = description
+            });
+            button.FlatAppearance.BorderSize = 0;
+            button.FlatAppearance.MouseOverBackColor = Theme.AccentLight;
+            button.FlatAppearance.MouseDownBackColor = Theme.AccentLight;
+            button.Click += (_, _) =>
+            {
+                if (!_busy && !_closing && _dragSource is null) SaveLayout(_layout.ToggleGroup(group));
+            };
+            _tooltips.SetToolTip(button, description);
+            heading = button;
+        }
+        else heading = Scaled(Theme.Label(title, 0, 0, 300, 30, 10, style: FontStyle.Bold));
+        heading.Tag = "UserContent";
+        _cards.Controls.Add(heading);
+        _cards.SetFlowBreak(heading, true);
+    }
+
     private void EditAppearance(Guid id)
     {
         if (_busy || _closing || !OrderedEntries().Any(e => e.Account.Id == id)) return;
